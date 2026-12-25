@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Transcribe a local recording with the network blocked.
+#
+# Usage: transcribe-it RECORDING --output FILE
+#        transcribe-it --help
+#
+# This can be run through a symlink, such as ~/bin/transcribe-it. Relative paths
+# are relative to the directory it is run from.
+
+set -eo pipefail
+umask 077
+
+fail() {
+  echo "error: $1" >&2
+  exit 1
+}
+
+root=$(dirname "$(dirname "$(realpath "${BASH_SOURCE[0]}")")")
+python=$root/.venv/bin/python
+
+[[ -x $python ]] || fail "$root/.venv is missing or unusable; run make setup there"
+command -v unshare > /dev/null || fail "unshare is required to block the network"
+source "$root/.venv/bin/activate"
+
+# Python compares this with its own network namespace, and refuses to run if
+# they are the same.
+TRANSCRIBE_IT_PARENT_NETNS=$(readlink /proc/self/ns/net) ||
+  fail "cannot identify the current network"
+export TRANSCRIBE_IT_PARENT_NETNS
+
+# The network is blocked below anyway. This stops the libraries from trying.
+export HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
+
+# -rn gives Python, and everything it starts, a network with no connections.
+exec unshare -rn -- "$python" -I -m transcribe_it "$@"

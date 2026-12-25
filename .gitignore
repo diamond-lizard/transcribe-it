@@ -5,6 +5,9 @@ plan/
 reference/
 scratch/
 
+# Downloaded model weights
+/models/
+
 # Local Python environments and interpreter artifacts
 .venv/
 .venv-*/
