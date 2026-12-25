@@ -1,0 +1,172 @@
+#+title: transcribe-it
+
+Transcribe audio and video recordings on your own machine. =transcribe-it= runs
+[[https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano][Cohere Transcribe 2 Nano]] with the network blocked, so it can't send your
+recording or its transcript anywhere.
+
+#+begin_src sh
+transcribe-it interview.m4a --output interview.srt
+#+end_src
+
+* Requirements
+
+- Linux on x86-64, with unprivileged user namespaces enabled
+- Python 3.13
+- [[https://docs.astral.sh/uv/][uv]], =make= and Bash
+- =ffmpeg=
+- =unshare=, which is part of util-linux
+- About 7 GB of free disk space: 6 GB for PyTorch and the other dependencies, and
+  0.9 GB for the model
+- Optional: an NVIDIA GPU. It has been tested on a GTX 1650 with 4 GB of memory.
+  Without a GPU it uses the CPU, which is slower.
+
+To check that your system can block the network, run this. It should print
+nothing and succeed:
+
+#+begin_src sh
+unshare -rn true
+#+end_src
+
+* Installation
+
+Run these in the project directory. Only installation uses the network.
+
+1. Create a Python 3.13 environment, unless =.venv= already exists. If uv can't
+   find Python 3.13, it downloads it.
+
+   #+begin_src sh
+   uv venv --python 3.13 .venv
+   #+end_src
+
+2. Install the dependencies:
+
+   #+begin_src sh
+   make setup
+   #+end_src
+
+3. Download the model into =models/nano= and verify it:
+
+   #+begin_src sh
+   make model
+   #+end_src
+
+4. Optional: to run =transcribe-it= from any directory, link to it from a
+   directory in your =PATH=, such as =~/bin=:
+
+   #+begin_src sh
+   ln -s "$PWD/bin/transcribe-it" ~/bin/
+   #+end_src
+
+If you move the project directory, delete =.venv= and repeat steps 1 and 2, then
+replace the link from step 4.
+
+* Usage
+
+#+begin_src sh
+transcribe-it RECORDING --output FILE [OPTIONS]
+#+end_src
+
+=RECORDING= is any local audio or video file that =ffmpeg= can read. If it has
+several audio tracks, the first is used.
+
+The extension of =FILE= chooses the format:
+
+| Extension | Contents                                          |
+|-----------+---------------------------------------------------|
+| =.txt=    | Plain text                                        |
+| =.srt=    | Subtitles                                         |
+| =.json=   | The text, and when each word starts and ends (ms) |
+
+The directory for =FILE= must already exist. Only you can read the new file.
+
+** Options
+
+| Option       | Values                    | Default    | Meaning                                    |
+|--------------+---------------------------+------------+--------------------------------------------|
+| =--output=   | a file name               | (required) | Where to write the transcript              |
+| =--language= | =auto= or a language code | =auto=     | The language that is spoken                |
+| =--mode=     | =verbatim=, =clean=       | =verbatim= | Keep fillers and repetitions, or omit them |
+| =--device=   | =auto=, =cuda=, =cpu=     | =auto=     | =auto= uses the GPU (=cuda=) if there is one |
+| =--force=    |                           | off        | Replace =FILE= if it already exists        |
+| =--model=    | =nano=                    | =nano=     | The model to use                           |
+| =--help=     |                           |            | Show help                                  |
+
+The language codes are =ar=, =de=, =el=, =en=, =es=, =fr=, =it=, =ja=, =ko=,
+=nl=, =pl=, =pt=, =vi= and =zh=.
+
+** Examples
+
+Plain text, without fillers and repetitions:
+
+#+begin_src sh
+transcribe-it meeting.mp3 --output meeting.txt --mode clean
+#+end_src
+
+Subtitles for a French video, replacing any existing ones:
+
+#+begin_src sh
+transcribe-it film.mkv --output film.srt --language fr --force
+#+end_src
+
+Word timings, using the CPU:
+
+#+begin_src sh
+transcribe-it talk.wav --output talk.json --device cpu
+#+end_src
+
+The JSON looks like this:
+
+#+begin_src json
+{"text":"Hello.","words":[{"text":"Hello.","start_ms":980,"end_ms":1140}]}
+#+end_src
+
+In Chinese and Japanese, each entry in =words= may be only part of a word.
+
+** Results and errors
+
+=FILE= is written only once the whole recording has been transcribed. If anything
+fails, no new file appears and any existing one is left as it was. Progress and
+errors go to stderr, and the transcript is never printed.
+
+| Exit status | Meaning                                |
+|-------------+----------------------------------------|
+| 0           | The transcript was written             |
+| 1           | Transcription failed or was interrupted |
+| 2           | The command was used incorrectly       |
+
+* Privacy
+
+The program and everything it starts, including =ffmpeg=, run in a Linux network
+namespace that has no connections. If that can't be set up, =transcribe-it=
+refuses to run.
+
+This doesn't restrict other programs. Keep recordings and transcripts out of
+folders that are synchronized, or shared with other machines or virtual machines.
+
+* Troubleshooting
+
+- =Nano model missing or incomplete; run make model= :: Run =make model= in the
+  project directory. If it reports a problem with an existing =models/nano=, move
+  that directory aside first.
+- =no usable GPU was found= :: Check that =nvidia-smi= works, or use
+  =--device cpu=.
+- =Nano failed on cuda= :: The GPU may have run out of memory. Close other
+  programs that use it, or try =--device cpu=.
+- =could not time every word= :: =.srt= and =.json= need a time for every word. Use
+  a =.txt= file instead.
+- =the transcript was cut off= :: Nano reached its length limit in the part of the
+  recording that the message names. Split that part into shorter recordings.
+- =unshare= reports that an operation isn't permitted :: Your system doesn't
+  allow unprivileged user namespaces. =transcribe-it= can't run without them.
+
+* Development
+
+Run =make= to list the development tasks. The main ones are:
+
+- =make test= :: Check style and types, then run the unit tests. This doesn't need
+  the model or a GPU.
+- =make test-gpu= :: Transcribe a public sample with the real model. This needs a
+  GPU, and [[https://huggingface.co/datasets/hf-internal-testing/dummy-audio-samples/resolve/main/fleurs_en_us_test_0346.wav][the sample]] saved as =scratch/sample.wav=.
+
+Every task is logged in =scratch/test-logs/=. Don't use private recordings in
+tests, because the logs contain all output.
