@@ -29,7 +29,9 @@ def run_request(request: Request) -> None:
 
     transcribe(
         request,
-        open_audio=open_audio,
+        open_audio=lambda recording: open_audio(
+            recording, skip_damaged=request.skip_damaged
+        ),
         load=lambda job: load_nano(job, MODEL_DIR, notify),
         publish=publish,
         notify=notify,

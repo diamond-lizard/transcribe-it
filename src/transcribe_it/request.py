@@ -31,6 +31,7 @@ class Request:
     mode: Mode
     device: DeviceChoice
     force: bool
+    skip_damaged: bool
 
     @property
     def suffix(self) -> str:
@@ -76,6 +77,7 @@ def build_request(
     mode: Mode,
     device: DeviceChoice,
     force: bool,
+    skip_damaged: bool,
 ) -> Request:
     """Return a request, or raise InvalidRequest if a path is unusable."""
     return Request(
@@ -86,4 +88,5 @@ def build_request(
         mode=mode,
         device=device,
         force=force,
+        skip_damaged=skip_damaged,
     )

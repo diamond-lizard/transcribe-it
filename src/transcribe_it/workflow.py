@@ -15,6 +15,12 @@ type AudioSource = Callable[[Path], AbstractContextManager[ByteSource]]
 type Loader = Callable[[Request], Callable[[Window], Segment]]
 type Publisher = Callable[[Request, Sequence[Segment]], None]
 
+# Shown after a transcript that was made with --skip-damaged is published.
+SKIPPED_NOTICE: str = (
+    "damaged parts of the recording may be missing from the transcript, and "
+    "later times may be slightly early; check that it reaches the end"
+)
+
 
 def transcribe(
     request: Request,
@@ -36,3 +42,5 @@ def transcribe(
             segments.append(recognize(window))
             notify(f"transcribed {window.span}")
     publish(request, segments)
+    if request.skip_damaged:
+        notify(SKIPPED_NOTICE)

@@ -21,6 +21,7 @@ def build(recording: Path | str, output: Path | str, language: str = "en") -> Re
         mode="verbatim",
         device="auto",
         force=False,
+        skip_damaged=False,
     )
 
 

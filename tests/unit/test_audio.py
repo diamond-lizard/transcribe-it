@@ -42,6 +42,19 @@ def test_failure_is_reported_whatever_was_decoded(code: str) -> None:
         list(windows(audio))
 
 
+@pytest.mark.parametrize("skip_damaged", [False, True])
+def test_failure_suggests_skipping_damage_only_if_not_already(
+    skip_damaged: bool,
+) -> None:
+    command = python("raise SystemExit(7)")
+    with (
+        pytest.raises(TranscriptionError) as failure,
+        decoder(command, skip_damaged=skip_damaged) as audio,
+    ):
+        list(windows(audio))
+    assert ("--skip-damaged" in str(failure.value)) is not skip_damaged
+
+
 def test_consumer_error_stops_the_decoder_and_is_not_masked() -> None:
     running: list[subprocess.Popen[bytes]] = []
     with pytest.raises(KeyError, match="consumer failed"):

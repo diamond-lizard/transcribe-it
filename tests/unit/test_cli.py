@@ -3,6 +3,8 @@
 # Usage: make test
 """Run the command line, replacing only the transcription itself."""
 
+from dataclasses import replace
+
 import pytest
 
 from transcribe_it.__main__ import run
@@ -29,6 +31,12 @@ def test_options_reach_the_request(job: Request) -> None:
     seen: list[Request] = []
     assert run(arguments(job, "--language", "en"), seen.append) == 0
     assert seen == [job]
+
+
+def test_skip_damaged_is_requested_explicitly(job: Request) -> None:
+    seen: list[Request] = []
+    assert run(arguments(job, "--language", "en", "--skip-damaged"), seen.append) == 0
+    assert seen == [replace(job, skip_damaged=True)]
 
 
 def test_help_goes_to_stdout(capsys: pytest.CaptureFixture[str]) -> None:

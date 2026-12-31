@@ -47,6 +47,11 @@ LANGUAGES: list[str] = "auto ar de el en es fr it ja ko nl pl pt vi zh".split()
     help="Use the GPU (cuda) or the CPU. The default is the GPU if there is one.",
 )
 @click.option("--force", is_flag=True, help="Replace FILE if it already exists.")
+@click.option(
+    "--skip-damaged",
+    is_flag=True,
+    help="Leave out parts of RECORDING that can't be decoded, instead of failing.",
+)
 @click.pass_obj
 def main(
     runner: "Callable[[Request], None] | None",
@@ -57,12 +62,14 @@ def main(
     mode: "Mode",
     device: "DeviceChoice",
     force: bool,
+    skip_damaged: bool,
 ) -> None:
     """Transcribe RECORDING, a local audio or video file, without the network.
 
     FILE is written only once the whole transcript is finished. If any part of
     it is cut off, or a word can't be timed for an .srt or .json file, the
-    command fails and leaves an existing FILE as it was.
+    command fails and leaves an existing FILE as it was. With --skip-damaged,
+    the transcript may lack the damaged parts of RECORDING.
 
     Other programs can still read both files, so keep them out of folders that
     are synchronized or shared.
@@ -81,6 +88,7 @@ def main(
             mode=mode,
             device=device,
             force=force,
+            skip_damaged=skip_damaged,
         )
         if runner is None:
             from transcribe_it.app import run_request

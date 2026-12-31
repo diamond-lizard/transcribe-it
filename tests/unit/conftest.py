@@ -23,4 +23,5 @@ def job(tmp_path: Path) -> Request:
         mode="verbatim",
         device="auto",
         force=False,
+        skip_damaged=False,
     )

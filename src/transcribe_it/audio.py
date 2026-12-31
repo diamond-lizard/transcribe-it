@@ -24,6 +24,7 @@ class DecodedAudio:
 
     process: subprocess.Popen[bytes]
     pipe: IO[bytes]
+    skip_damaged: bool
 
     def read(self, size: int, /) -> bytes:
         """Return up to size bytes, or none at the end.
@@ -32,11 +33,25 @@ class DecodedAudio:
         """
         data = self.pipe.read(size)
         if not data and (status := self.process.wait()):
-            raise TranscriptionError(
-                f"ffmpeg could not decode the recording (status {status}); "
-                "check that ffmpeg can read it and that it has an audio track"
-            )
+            raise TranscriptionError(_failure(status, self.skip_damaged))
         return data
+
+
+def _failure(status: int, skip_damaged: bool) -> str:
+    """Return the message for a decoder that ended with status.
+
+    It suggests --skip-damaged only if that isn't already in use.
+    """
+    if skip_damaged:
+        return (
+            f"ffmpeg could not decode the recording (status {status}); "
+            "check that ffmpeg can read it and that it has an audio track"
+        )
+    return (
+        f"ffmpeg could not decode the whole recording (status {status}); "
+        "check that it has an audio track, or use --skip-damaged to leave out "
+        "damaged parts"
+    )
 
 
 def _stop(process: subprocess.Popen[bytes]) -> None:
@@ -52,10 +67,14 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 
 @contextmanager
-def decoder(command: Sequence[str]) -> Iterator[DecodedAudio]:
+def decoder(
+    command: Sequence[str], *, skip_damaged: bool = False
+) -> Iterator[DecodedAudio]:
     """Run command and yield its output, stopping it afterwards.
 
     Its messages are discarded, because they can describe a private recording.
+    skip_damaged says whether command tolerates damage, which changes only what
+    a failure suggests.
     """
     # FFREPORT would make ffmpeg write a log file.
     environment = {key: val for key, val in os.environ.items() if key != "FFREPORT"}
@@ -71,15 +90,25 @@ def decoder(command: Sequence[str]) -> Iterator[DecodedAudio]:
         raise TranscriptionError("could not start ffmpeg; is it installed?") from error
     assert process.stdout is not None
     try:
-        yield DecodedAudio(process, process.stdout)
+        yield DecodedAudio(process, process.stdout, skip_damaged)
     finally:
         process.stdout.close()
         _stop(process)
 
 
-def open_audio(recording: Path) -> AbstractContextManager[DecodedAudio]:
-    """Return the first audio track as 16 kHz mono 32-bit floats."""
+def open_audio(
+    recording: Path, *, skip_damaged: bool
+) -> AbstractContextManager[DecodedAudio]:
+    """Return the first audio track as 16 kHz mono 32-bit floats.
+
+    Unless skip_damaged is true, any part that can't be read or decoded is a
+    failure.
+    """
     source = ["-protocol_whitelist", "file", "-i", str(recording), "-map", "0:a:0"]
     target = ["-ac", "1", "-ar", str(SAMPLE_RATE), "-c:a", "pcm_f32le", "-f", "f32le"]
-    quiet = ["-nostdin", "-hide_banner", "-loglevel", "error", "-xerror"]
-    return decoder(["ffmpeg", *quiet, *source, *target, "pipe:1"])
+    quiet = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+    # Without -xerror, ffmpeg drops what it can't read or decode and can still
+    # exit 0, which would publish an incomplete transcript as a complete one.
+    strict = [] if skip_damaged else ["-xerror"]
+    command = ["ffmpeg", *quiet, *strict, *source, *target, "pipe:1"]
+    return decoder(command, skip_damaged=skip_damaged)
